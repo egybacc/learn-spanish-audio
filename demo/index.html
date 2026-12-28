@@ -70,7 +70,7 @@ nav.bnav button.on{color:#c60b1e!important}
 .btn.ok,button.ok.btn{color:#fff!important}
 #abcOv{position:fixed;inset:0;z-index:99990;background:#fbf6f4;display:none}#abcOv.on{display:block}#abcOv iframe{border:0;width:100%;height:100%}
 .abcC{direction:ltr;text-align:left;display:flex;align-items:center;gap:12px;padding:14px;margin:0 0 12px;border-radius:18px;background:linear-gradient(160deg,#fff8d6,#fff);border:2px solid #FFC400;cursor:pointer}
-.abcC .ab{width:52px;height:52px;border-radius:14px;overflow:hidden;flex:none}.abcC .tx{display:flex;flex-direction:column;gap:2px}.abcC .t1{font-size:18px;font-weight:800;color:#ad0b3a}.abcC .t2{font-size:13px;opacity:.75}.abcC em{font-style:normal;font-size:13px;opacity:.75}.abcC .ck{margin-left:auto;font-weight:800;color:#16a34a}</style></head>
+.abcC .ab{width:52px;height:52px;border-radius:14px;overflow:hidden;flex:none}.abcC .tx{display:flex;flex-direction:column;gap:2px}.abcC .t1{font-size:18px;font-weight:800;color:#ad0b3a}.abcC .t2{font-size:13px;opacity:.75}.abcC em{font-style:normal;font-size:13px;opacity:.75}.abcC .ck{margin-left:auto;font-weight:800;color:#16a34a}</style><style>html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}</style><script>document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});</script></head>
 <body>
 
 <style>
@@ -1133,7 +1133,7 @@ function lesMap(){const box=$('#map');if(!box)return;const lv=LEVELS[lvSel];if(E
    if(l.t==='rl')sub='<span>قراءة واستماع</span>';if(l.t==='wp')sub='<span>تدريب محادثة</span>';if(l.t==='mots')sub='<span>كلمات إضافية</span>';if(l.t==='bilan')sub='<span>تمارين الوحدة كلها + اختبار الوحدة</span>';if(l.t==='abc')sub='<span class="optT">اختياري</span> · <span>اتهجّى اسمك وإيميلك حرف حرف</span>';
    return `<button class="lsR ${dn?'dn':''} ${l.t==='bilan'?'bil':''} ${l.t==='abc'?'opt':''}" data-ls="${u}:${l.k}"><span class="lsN">${dn?'✓':num}</span><span class="lsI"><span class="lsNm fr">${esc(lesName(u,l.k))}</span><small>${sub}</small></span></button>`}).join(''):''}</div>`}).join('');
 }
-$('#map').addEventListener('click',e=>{const h=e.target.closest('[data-ux]');if(h){const u=+h.dataset.ux;EXPU=EXPU===u?-1:u;lesMap();if(EXPU===u){const toU=()=>{const x=document.querySelector(`#map [data-ux="${u}"]`);if(x)scrollTo(0,Math.max(0,x.getBoundingClientRect().top+scrollY-document.querySelector('header').offsetHeight-10))};toU();requestAnimationFrame(toU)}return}
+$('#map').addEventListener('click',e=>{const h=e.target.closest('[data-ux]');if(h){const u=+h.dataset.ux;EXPU=EXPU===u?-1:u;lesMap();lesTop(u);return}
  const r=e.target.closest('[data-ls]');if(r){const [u,k]=r.dataset.ls.split(':').map(Number);openLesson(u,k)}});
 
 /* ---- open a lesson ---- */
@@ -1531,6 +1531,12 @@ playSeg=function(u,slow,s,e){if(!slow){try{const a=el(u,0);if(a.playbackRate!==1
  if(_sbuf.has(key))return play(_sbuf.get(key));
  waGet('snd/u'+sid(u)+'.mp3',s,e).then(({ab,t0})=>{const r=ab.sampleRate,x=ab.getChannelData(0).subarray(Math.max(0,Math.round((s-t0-.02)*r)),Math.round(Math.min(ab.duration,e-t0+.05)*r));const y=wsola(x,r,SLOWX),b=c.createBuffer(1,y.length,r);b.getChannelData(0).set(y);if(_sbuf.size>30)_sbuf.delete(_sbuf.keys().next().value);_sbuf.set(key,b);play(b)}).catch(fb)};
 
+let LTN=0;['touchstart','wheel','keydown'].forEach(t=>addEventListener(t,()=>{LTN++},{passive:true,capture:true}));
+function lesTop(u){const c=document.querySelector(`#map [data-ux="${u}"]`);if(!c)return;const card=c.closest('.lsU')||c,me=++LTN;
+ const off=()=>{const hd=document.querySelector('header');let o=8;if(hd){const cs=getComputedStyle(hd);if(cs.position==='fixed'||cs.position==='sticky')o+=hd.getBoundingClientRect().height}return o};
+ const go=()=>{if(me!==LTN||!card.isConnected)return;const d=card.getBoundingClientRect().top-off();if(Math.abs(d)>3)scrollTo(0,Math.max(0,scrollY+d))};
+ go();[80,250,600,1200].forEach(t=>setTimeout(go,t));
+ card.querySelectorAll('img').forEach(im=>{if(!im.complete)im.addEventListener('load',go,{once:true})})}
 i18nBoot(()=>{hud();home();});
 }
 </script>
