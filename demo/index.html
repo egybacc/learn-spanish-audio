@@ -480,6 +480,7 @@ const AUD=/*AUD*/{"1":{"hola":[0.2,0.988,0.2,1.129],"¡Hola, Lucía!":[1.488,3.0
 /* Web Audio clip player: fetches only the bytes of one clip and plays it exactly */
 const WA={c:null,m:new Map(),src:null,g:0,noR:{}};
 function waCtx(){try{if(!WA.c){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;WA.c=new C();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}}if(WA.c.state!=='running')WA.c.resume().catch(()=>{});return WA.c}catch(e){return null}}
+function waRes(c){return Promise.race([c.resume(),new Promise((_,no)=>setTimeout(no,600))])}
 function waStop(){WA.g++;if(WA.src){try{WA.src.onended=null;WA.src.stop()}catch(e){}WA.src=null}}
 const WOFF=237,WFR=96,WFRS=72,WFD=576/24000,WAFR={'snd/u0.mp3':144,'snd/u0s.mp3':144},WDEL=1105/24000;
 function waGet(url,s,e){const k=url+'|'+s;let p=WA.m.get(k);if(p)return p;
@@ -490,7 +491,7 @@ function waGet(url,s,e){const k=url+'|'+s;let p=WA.m.get(k);if(p)return p;
 function waPlay(url,s,e,done,fb){if(WA.noR[url])return false;const c=waCtx();if(!c)return false;waStop();const g=WA.g;
  waGet(url,s,e).then(({ab,t0})=>{if(g!==WA.g)return;const src=c.createBufferSource();src.buffer=ab;src.connect(c.destination);const a=Math.max(0,s-t0-0.02);
   const go=()=>{if(g!==WA.g)return;src.onended=()=>{if(WA.src===src){WA.src=null;done&&done()}};WA.src=src;src.start(0,a,Math.max(0.05,Math.min(ab.duration-a,e-s+0.07)))};
-  if(c.state==='running')go();else{const t=Date.now();c.resume().then(()=>{if(c.state==='running'&&Date.now()-t<1500)go();else if(g===WA.g)fb&&fb()}).catch(()=>{if(g===WA.g)fb&&fb()})}})
+  if(c.state==='running')go();else{const t=Date.now();waRes(c).then(()=>{if(c.state==='running'&&Date.now()-t<1500)go();else if(g===WA.g)fb&&fb()}).catch(()=>{if(g===WA.g)fb&&fb()})}})
  .catch(()=>{if(g===WA.g)fb&&fb()});return true}
 
 /* iOS: unlock the audio context synchronously inside every user gesture */
@@ -1483,7 +1484,9 @@ function sdSave(){try{localStorage.setItem('esSndHave',JSON.stringify([...SDB.ha
 function sdOpen(){return SDB.db||(SDB.db=new Promise((ok,no)=>{const r=indexedDB.open('ll-audio-es',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}))}
 function sdGet(f){return sdOpen().then(db=>new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').get(f);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>no(q.error)}))}
 function sdPut(f,b){return sdOpen().then(db=>new Promise((ok,no)=>{const t=db.transaction('f','readwrite');t.objectStore('f').put(b,f);t.oncomplete=()=>ok();t.onerror=()=>no(t.error)}))}
-async function sdBlob(f){if(!SDB.have.has(f))return null;let b=null;try{b=await sdGet(f);if(b instanceof Blob)b=await b.arrayBuffer()}catch(e){b=null}if(!b||(SNDV[f]&&b.byteLength!==SNDV[f][0])){SDB.have.delete(f);sdSave();return null}if(!SDB.url[f])SDB.url[f]=URL.createObjectURL(new Blob([b],{type:'audio/mpeg'}));return b}
+/* iPhone storage sometimes never answers: do not wait for it for ever */
+const sdT=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('storage')),ms))]);
+async function sdBlob(f){if(!SDB.have.has(f))return null;let b=null;try{b=await sdT(sdGet(f),2000);if(b instanceof Blob)b=await b.arrayBuffer()}catch(e){b=null;SDB.db=null}if(!b||(SNDV[f]&&b.byteLength!==SNDV[f][0])){SDB.have.delete(f);sdSave();return null}if(!SDB.url[f])SDB.url[f]=URL.createObjectURL(new Blob([b],{type:'audio/mpeg'}));return b}
 async function sdBuf(f){if(SDB.buf[f])return SDB.buf[f];const b=await sdBlob(f);if(!b)return null;sdKeep(f,b);return b}
 function sdKeep(f,b){for(const k of Object.keys(SDB.buf)){if(Object.keys(SDB.buf).length<3)break;if(k!==f)delete SDB.buf[k]}SDB.buf[f]=b}
 function sdSrc(f){return sdLocal(f)?'snd/'+f:(SDB.url[f]||sdUrl(f))}
@@ -1496,11 +1499,11 @@ function sdBar(t,p){let b=document.getElementById('sdBar');if(!b){b=document.cre
 function sdFetch(f,onp,all){if(sdHas(f)||(SDB.buf[f]&&!all))return Promise.resolve(true);if(SDB.busy[f])return SDB.busy[f];
  return SDB.busy[f]=(async()=>{try{const r=await fetch(sdUrl(f),{cache:'no-store'});if(!r.ok)throw 0;const tot=(SNDV[f]||[])[0]||+r.headers.get('content-length')||0;
   let b;if(r.body&&r.body.getReader){const rd=r.body.getReader(),ch=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;onp&&onp(n,tot)}b=new Blob(ch,{type:'audio/mpeg'})}else b=await r.blob();if(SNDV[f]&&b.size!==SNDV[f][0])throw 0;
-  const ab=await b.arrayBuffer();sdKeep(f,ab);if(!SDB.url[f])SDB.url[f]=URL.createObjectURL(b);try{await sdPut(f,ab);SDB.have.add(f);sdSave()}catch(e){if(all)throw e}
+  const ab=await b.arrayBuffer();sdKeep(f,ab);if(!SDB.url[f])SDB.url[f]=URL.createObjectURL(b);try{await sdT(sdPut(f,ab),8000);SDB.have.add(f);sdSave()}catch(e){if(all)throw e}
   Object.values(AU).concat(Object.values(PA)).forEach(a=>{if(a.src===sdUrl(f)||a.src.endsWith('/'+f)&&!a.src.startsWith('blob:')){const t=a.currentTime;a.src=SDB.url[f];a.preload='auto';try{a.currentTime=t}catch(e){}}});
   return true}catch(e){return false}finally{delete SDB.busy[f]}})()}
 let SDCUR=null;
-function sdEnsure(f){if(sdLocal(f)||SDB.buf[f])return;if(SDB.have.has(f)){sdBuf(f);return}
+function sdEnsure(f){if(sdLocal(f)||SDB.buf[f])return;if(SDB.have.has(f)){sdBuf(f).then(b=>{if(!b)sdEnsure(f)});return}
  if(!navigator.onLine){toast(SX('off'));return}SDCUR=f;sdBar(SX('dl')+' …',0);
  sdFetch(f,(n,t)=>{if(SDCUR===f)sdBar(SX('dl')+(t?' '+Math.round(n/t*100)+'%':' …'),t?n/t:null)}).then(ok=>{if(SDCUR!==f)return;sdBar(ok?SX('ok'):SX('off'),1);setTimeout(()=>{if(SDCUR===f)sdBar(null)},ok?1600:2600)})}
 /* playback: segments come from the saved file on the device, else straight from the web (Range), else the bundled file */
@@ -1540,9 +1543,39 @@ function slowEl(u,s,e){const a=el(u,0);a.preservesPitch=a.webkitPreservesPitch=t
 playSeg=function(u,slow,s,e){if(!slow){try{const a=el(u,0);if(a.playbackRate!==1)a.playbackRate=1}catch(x){}return _segN(u,0,s,e)}
  stopAll();const W={pause:waStop};cur=W;const c=waCtx(),fb=()=>{if(cur===W)slowEl(u,s,e)};if(!c)return fb();waStop();const g=WA.g,key=u+':'+s;
  const play=b=>{if(g!==WA.g||cur!==W)return;const n=c.createBufferSource();n.buffer=b;n.connect(c.destination);const go=()=>{if(g!==WA.g)return;n.onended=()=>{if(WA.src===n){WA.src=null;if(cur===W){cur=null;playNext()}}};WA.src=n;n.start()};
-  if(c.state==='running')go();else c.resume().then(()=>{c.state==='running'?go():fb()}).catch(fb)};
+  if(c.state==='running')go();else waRes(c).then(()=>{c.state==='running'?go():fb()}).catch(fb)};
  if(_sbuf.has(key))return play(_sbuf.get(key));
  waGet('snd/u'+sid(u)+'.mp3',s,e).then(({ab,t0})=>{const r=ab.sampleRate,x=ab.getChannelData(0).subarray(Math.max(0,Math.round((s-t0-.02)*r)),Math.round(Math.min(ab.duration,e-t0+.05)*r));const y=wsola(x,r,SLOWX),b=c.createBuffer(1,y.length,r);b.getChannelData(0).set(y);if(_sbuf.size>30)_sbuf.delete(_sbuf.keys().next().value);_sbuf.set(key,b);play(b)}).catch(fb)};
+
+/* Clip player on a normal <audio> element. iPhone always uses it (Web Audio there can stay suspended or be muted, with no error);
+   other phones use it when Web Audio does not start. The clip is cut and decoded first, then played as a small WAV. */
+const IOSA=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const CL={a:null,ok:false,g:0,m:new Map(),err:''};
+function clWav(x,sr){const n=x.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<4;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,x[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}return new Blob([b],{type:'audio/wav'})}
+const CLSIL=URL.createObjectURL(clWav(new Float32Array(2400),24000));
+function clEl(){if(!CL.a){const a=CL.a=new Audio();a.preload='auto';a.setAttribute('playsinline','')}return CL.a}
+/* the first tap lets this one element play later too, also after a download or between dialogue lines */
+function clUnlock(){if(CL.ok||CL.busy)return;const a=clEl();a.src=CLSIL;const p=a.play();if(p)p.then(()=>{CL.ok=true}).catch(()=>{});else CL.ok=true}
+['touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,clUnlock,{capture:true,passive:true}));
+function clDec(){if(WA.c)return;const O=window.OfflineAudioContext||window.webkitOfflineAudioContext;for(const r of [24000,44100]){try{WA.c=new O(1,1,r);return}catch(e){}}}
+/* files inside the app: if the app's own server cannot send a part of a file, read the whole file once */
+function clSeg(url,s,e){return waGet(url,s,e).catch(x=>{const f=sdName(url);if(!sdLocal(f))throw x;
+ return (SDB.buf[f]?Promise.resolve(SDB.buf[f]):fetch('snd/'+f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{sdKeep(f,b);return b})).then(b=>{const f0=Math.max(0,Math.floor((s-.25)/WFD)),f1=Math.ceil((e+.25)/WFD)+2;
+  return new Promise((ok,no)=>WA.c.decodeAudioData(b.slice(WOFF+f0*WFR,Math.min(b.byteLength,WOFF+f1*WFR)),ok,no)).then(ab=>({ab,t0:f0*WFD-WDEL}))})})}
+function clGet(u,slow,s,e){const k=u+'|'+s+(slow?'|s':'');let p=CL.m.get(k);if(p)return p;clDec();
+ p=clSeg('snd/u'+sid(u)+'.mp3',s,e).then(({ab,t0})=>{const r=ab.sampleRate;let x=ab.getChannelData(0).subarray(Math.max(0,Math.round((s-t0-.02)*r)),Math.round(Math.min(ab.duration,e-t0+.06)*r));if(slow)x=wsola(x,r,SLOWX);return URL.createObjectURL(clWav(x,r))});
+ p.catch(()=>CL.m.delete(k));CL.m.set(k,p);if(CL.m.size>60){const[o,q]=CL.m.entries().next().value;CL.m.delete(o);q.then(x=>setTimeout(()=>URL.revokeObjectURL(x),20000)).catch(()=>{})}return p}
+function playClip(u,slow,s,e){stopAll();const g=++CL.g,a=clEl(),W={pause:()=>{if(CL.g===g){CL.g++;CL.busy=false;a.pause()}}};cur=W;CL.busy=true;
+ const end=()=>{if(CL.g!==g||cur!==W)return;CL.busy=false;cur=null;playNext()};
+ clGet(u,slow,s,e).then(url=>{if(CL.g!==g)return;a.onended=end;a.onerror=null;a.playbackRate=1;a.muted=false;a.volume=1;a.src=url;const t0=Date.now();
+  const st=new Promise((_,no)=>{const w=()=>{if(CL.g!==g||a.currentTime>0||a.ended)return;if(Date.now()-t0>2500){no({name:'NoStart'});return}setTimeout(w,200)};w()});
+  return Promise.race([st,Promise.resolve(a.play()).then(()=>{CL.ok=true;return st})])})
+  .catch(x=>{if(CL.g!==g||(x&&x.name==='AbortError'))return;CL.g++;CL.busy=false;CL.err=String(x&&(x.name||x.message)||x);CL.m.clear();try{a.pause()}catch(q){}CL.a=null;CL.ok=false;/* start again with a fresh player on the next tap */if(!navigator.onLine)toast(SX('off'));else toast(((typeof LG!=='undefined'&&LG==='en')?'The audio did not start. Tap again.':'لم يبدأ الصوت، اضغط مرة أخرى')+' ('+CL.err+')');cur=null;plq=[]})}
+playSegEl=function(u,slow,s,e){playClip(u,!!slow,s,e)};slowEl=function(u,s,e){playClip(u,true,s,e)};
+if(IOSA){waCtx=()=>null;WA.c=null;playSeg=function(u,slow,s,e){playClip(u,!!slow,s,e)};
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}}
 
 let LTN=0;['touchstart','wheel','keydown'].forEach(t=>addEventListener(t,()=>{LTN++},{passive:true,capture:true}));
 function lesTop(u){const c=document.querySelector(`#map [data-ux="${u}"]`);if(!c)return;const card=c.closest('.lsU')||c,me=++LTN;
