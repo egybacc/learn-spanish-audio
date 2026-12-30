@@ -1180,7 +1180,7 @@ function lwDone(){const n=C.V.length;C.VI.forEach(i=>{const k=uid+':'+i;if(!S.le
  $('#pane').innerHTML=`<div class="done"><div class="big">👏</div><h3>أنهيت كلمات الدرس</h3><p><b>${n}</b> <span>كلمة</span></p><div class="act"><button class="btn red" data-pq="w">اختبر نفسك في الكلمات</button></div><div class="act"><button data-lwr>→ راجع الكلمات مرة أخرى</button></div>${nextBtn()}</div>`}
 $('#pane').addEventListener('click',e=>{if(!LES)return;const v=C.V[LW];
  const s=e.target.closest('[data-lws],[data-lwsl]');if(s&&v){const t=(s.dataset.lws||s.dataset.lwsl)==='e'?(v.exs||v.ex):(v.snd||vtext(v));speak(t,s.dataset.lwsl?.5:undefined);return}
- if(e.target.closest('[data-lwn]')){LW++;LWA=true;lwords();scrollTo(0,0);return}
+ if(e.target.closest('[data-lwn]')){LW++;LWA=true;lwords();if(LW>=C.V.length)scrollTo(0,0);return}
  if(e.target.closest('[data-lwp]')){LW=Math.max(0,LW-1);LWA=true;lwords();return}
  if(e.target.closest('[data-lwr]')){LW=0;lwords()}});
 
@@ -1587,6 +1587,13 @@ function lesTop(u){const c=document.querySelector(`#map [data-ux="${u}"]`);if(!c
 function addTurtles(r){const tbs=new Set();(r||document).querySelectorAll('button.play[data-say]').forEach(b=>{if(b.nextElementSibling&&b.nextElementSibling.matches('.slow'))return;
  const t=document.createElement('button');t.className='slow gT2';t.dataset.saysl=b.dataset.say;t.setAttribute('aria-label',typeof PT==='function'?PT('نطق بطيء'):'نطق بطيء');t.innerHTML=TURTLE;const w=document.createElement('span');w.className='gTw';b.before(w);w.append(b,t);const tb=w.closest('table');if(tb&&tb.offsetWidth)tbs.add(tb)});tbs.forEach(tb=>{const p=tb.parentElement;if(tb.offsetWidth>p.clientWidth-parseFloat(getComputedStyle(p).paddingLeft)-parseFloat(getComputedStyle(p).paddingRight)+1)tb.classList.add('gTs')})}
 (()=>{const P=document.getElementById('pane');if(!P)return;new MutationObserver(()=>addTurtles(P)).observe(P,{childList:true,subtree:true});addTurtles(P)})();
+/* word cards: every card has the same measures, so the word, the buttons and السابق / التالي never move */
+function fit1(e,min){if(!e)return;/* one line: smaller only when it is too wide */e.style.fontSize='';let f=parseFloat(getComputedStyle(e).fontSize);while(f>min&&e.scrollWidth>e.clientWidth+1){f-=1;e.style.fontSize=f+'px'}}
+function fit2(e,min){if(!e)return;/* up to two lines, in the middle of its place */let d=e.firstElementChild;if(!(d&&d.className==='fitIn')){d=document.createElement('div');d.className='fitIn';while(e.firstChild)d.appendChild(e.firstChild);e.appendChild(d)}
+ e.style.fontSize='';let f=parseFloat(getComputedStyle(e).fontSize);while(f>min&&(d.offsetHeight>e.clientHeight+2||d.scrollWidth>e.clientWidth+1)){f-=1;e.style.fontSize=f+'px'}}
+const _lwords=lwords;lwords=function(){_lwords.apply(this,arguments);const P=document.getElementById('pane'),q=x=>P.querySelector(x);if(!q('.lwC'))return;
+ fit2(q('.lwW'),20);fit1(q('.lwC>.pr'),13);fit1(q('.lwA'),14);fit2(q('.lwE>.fr'),13);fit1(q('.lwE>.lwEa'),11);fit2(document.getElementById('uTitle'),13);fit1(document.getElementById('uSub'),10)};
+
 i18nBoot(()=>{hud();home();});
 }
 </script>
@@ -1602,5 +1609,19 @@ html.nat body,body{padding-bottom:var(--sb)}
 #adFull,html #langPick{padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(16px + var(--sb))}html .lpBox{max-height:100%}
 #abcOv{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) var(--sb) env(safe-area-inset-left);background:linear-gradient(#8e0a31,#8e0a31) top/100% env(safe-area-inset-top) no-repeat,var(--bg)}#abcOv iframe{display:block}
 nav.bnav{bottom:var(--adh,0px)}#navBack{left:calc(16px + env(safe-area-inset-left))}
+</style><style>body.inl .uhead{padding-top:10px}body.inl #uTitle{font-size:19px;line-height:26px;height:52px;overflow:hidden;display:flex;align-items:center;flex:1 1 100%}body.inl #uSub{display:block;width:100%;white-space:nowrap;overflow:hidden;line-height:22px;height:22px}
+.lwC{padding:16px 16px 14px}
+.lwC .lwW{font-size:32px;line-height:1.18;height:78px;margin:0 0 4px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.lwC>.pr{height:32px;line-height:32px;margin:0 0 6px!important;white-space:nowrap;overflow:hidden}
+.lwC .lwP{height:50px;margin:0 0 8px}
+.lwC .lwA{font-size:23px;height:36px;line-height:36px;margin:0 0 10px;white-space:nowrap;overflow:hidden}
+.lwC .lwE{padding:10px 12px;grid-template-rows:52px 22px 38px;gap:3px}
+.lwC .lwE>.fr{line-height:26px;height:52px;width:100%;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.lwC .lwE>.lwEa{height:22px;line-height:22px;width:100%;white-space:nowrap;overflow:hidden}
+.lwC .miniR{margin:0;height:38px}
+.lwNav{position:sticky;bottom:calc(8px + var(--sb,0px));z-index:4;background:var(--bg);border-radius:18px;margin-top:12px;box-shadow:0 0 0 6px var(--bg)}
+.fc{height:230px;min-height:0;overflow:hidden}.fc .fr,.fc .ar{line-height:1.25}
+.fitIn{max-width:100%;min-width:0}.lwC .lwW .fitIn{line-height:1.18}.lwC .lwE>.fr .fitIn{line-height:1.42}.lwNav button{white-space:nowrap;padding-left:8px;padding-right:8px}
+.lwC>.pr{font-size:20px}
 </style></body>
 </html>
